@@ -115,6 +115,7 @@ pub struct Terminal {
     pub tty: bool,
     pub depth: Depth,
     pub mode: Mode,
+    pub newline: &'static [u8],
 }
 
 fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
@@ -129,6 +130,25 @@ fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
     } else {
         Depth::Indexed
     }
+}
+
+fn line_ending(tty: bool) -> &'static [u8] {
+    #[cfg(unix)]
+    if tty {
+        use rustix::termios::{OutputModes, tcgetattr};
+        if let Ok(attr) = tcgetattr(io::stdout())
+            && !attr
+                .output_modes
+                .contains(OutputModes::OPOST | OutputModes::ONLCR)
+        {
+            return b"\r\n";
+        }
+    }
+    #[cfg(not(unix))]
+    if tty {
+        return b"\r\n";
+    }
+    b"\n"
 }
 
 impl Terminal {
@@ -156,7 +176,12 @@ impl Terminal {
                 Mode::Symbols(Default::default())
             }
         });
-        Self { tty, depth, mode }
+        Self {
+            tty,
+            depth,
+            mode,
+            newline: line_ending(tty),
+        }
     }
 }
 

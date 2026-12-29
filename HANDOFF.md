@@ -74,3 +74,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added a Python oracle using dense overlap matrices, independent encoders and literal wire decoding. All six groups passed. The separate Linux robustness run tried 3,072 altered streams plus resource-limit and pipe-closure cases. No abnormal exits or timeouts.
 - Found two issues with additional manual checks. SIGINT could remain blocked when a forced animation filled a pipe with no active reader. Raw PTYs received LF without the CR needed to align the next row. See [review record](docs/review.md).
 - Publication remains gated. Next reproduce both in permanent PTY tests, fix the output path, rerun the complete suite and check the behavior on real emulators.
+
+## 12 · Cancellation and raw terminal fixes
+
+- Added failing regression tests before changing the terminal path. Added Unix write readiness checks for animation, short chunks and signal-aware exit status, plus line-ending selection from actual terminal attributes. No file status flags or terminal modes are modified.
+- Debug and release passed ten PTY groups, including both stalled consumers. The release oracle and all 3,072 bounded input cases passed with unchanged rejection counts. Stable Clippy, Rust 1.88 and Windows/macOS target checks passed.
+- Remaining work includes real emulator comparisons and demos, license notices, CI, release packaging and final gated publication.

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import termios
 import time
+import tty
 import unittest
 import zlib
 
@@ -53,9 +54,11 @@ def resize(fd, cols, rows, px=0, py=0):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, px, py))
 
 
-def run_pty(args, *, size=(20, 12), on_read=None, timeout=6, **env):
+def run_pty(args, *, size=(20, 12), on_read=None, timeout=6, raw=False, **env):
     """Feed stdout through a real line discipline, without a shell."""
     master, slave = os.openpty()
+    if raw:
+        tty.setraw(slave)
     resize(slave, *size)
     output = bytearray()
     try:
@@ -211,6 +214,36 @@ class TerminalTests(unittest.TestCase):
                 self.assertNotIn(b"a=d,d=A", out)
             else:
                 self.assertIn(b"\x1b[0m", out)
+
+    def test_raw_tty_newlines(self):
+        wire = self.render("-w", "10", raw=True)
+        self.assert_shape(wire, 10, 5)
+        self.assertEqual(wire.count(b"\r\n"), 5)
+
+    def test_stalled_animation_consumer(self):
+        self.image.write_bytes(gif([65000, 2]))
+        for target in ("pipe", "pty"):
+            master, slave = os.openpty()
+            try:
+                resize(slave, 512, 300)
+                output = subprocess.PIPE if target == "pipe" else slave
+                with subprocess.Popen([BIN, "-w512", "--animate", "-mhalf", self.image],
+                                      stdout=output, stderr=subprocess.PIPE,
+                                      env=environment()) as process:
+                    try:
+                        reader = process.stdout.fileno() if target == "pipe" else master
+                        self.assertTrue(select.select([reader], [], [], 5)[0])
+                        # Let the kernel queue fill, keeping the reader open.
+                        time.sleep(.04)
+                        process.send_signal(signal.SIGINT)
+                        self.assertEqual(process.wait(timeout=1.5), 130)
+                        self.assertEqual(process.stderr.read(), b"")
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+            finally:
+                os.close(master)
+                os.close(slave)
 
     def test_bad_second_frame(self):
         self.image.write_bytes(gif([5, 9])[:-5])

@@ -19,3 +19,11 @@ The malformed-input run used 512 cases each for GIF, Adam7 PNG, ordinary PNG, JP
 ## Review actions
 
 Backpressure and raw terminals need regression tests and changes to the presentation layer before release. When a consumer no longer accepts bytes, an application cannot guarantee terminal restoration through that stream. The measurable goal is bounded cancellation and best-effort cleanup, without changing the caller's file status flags.
+
+## Fix verification
+
+Both issues were reproduced on the release executable before the fix. The new [Unix tests](../tests/terminal.py) first failed with a 1.5 s timeout and zero of five expected CRLF pairs.
+
+- The Unix animation writer polls for writable output, writes bounded chunks and respects a pending stop signal when no further progress is possible. Tests leave both a pipe and a PTY open without consuming their output. Both now exit with 130 on SIGINT. Writable streams still receive the normal reset and scoped Kitty deletion.
+- Character mode checks stdout's line discipline without changing it. It sends CRLF for raw terminals and LF for normal Unix terminal translation or redirected files. All five raw lines now start in the intended column.
+- The post-fix release executable passed all ten PTY groups, the six pixel/format groups and the same 3,072-case Linux run. No rejection counts changed.

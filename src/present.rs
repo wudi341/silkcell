@@ -54,6 +54,47 @@ impl Cancel {
     }
 }
 
+/// Avoid an unbounded blocking write after cancellation. A short poll
+/// precedes each bounded animation chunk. Never set O_NONBLOCK on a file
+/// description the invoking shell might share. Still images retain stdio.
+#[cfg(unix)]
+struct AnimatedOutput<'a> {
+    out: io::StdoutLock<'static>,
+    cancel: Option<&'a Cancel>,
+    chunk: usize,
+}
+
+#[cfg(unix)]
+impl Write for AnimatedOutput<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let Some(cancel) = self.cancel else {
+            return self.out.write(buf);
+        };
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let mut fds = [PollFd::new(&self.out, PollFlags::OUT)];
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: 25_000_000,
+        };
+        loop {
+            match poll(&mut fds, Some(&timeout)) {
+                Ok(0) if cancel.status().is_some() => return Err(io::ErrorKind::WouldBlock.into()),
+                Ok(0) | Err(rustix::io::Errno::INTR) => continue,
+                Ok(_) => break,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        rustix::io::write(&self.out, &buf[..buf.len().min(self.chunk)]).map_err(Into::into)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
 enum Frame<'a> {
     Text(symbols::Symbols, Vec<scale::Pixel>),
     Graphics(kitty::Image<'a>),
@@ -147,7 +188,14 @@ impl<W: Write> Screen<W> {
                     }
                 }
                 self.last = Some(grid);
-                symbols::write(&mut self.out, pixels, grid, *mode, self.terminal.depth)?;
+                symbols::write(
+                    &mut self.out,
+                    pixels,
+                    grid,
+                    *mode,
+                    self.terminal.depth,
+                    self.terminal.newline,
+                )?;
             }
             Frame::Graphics(image) => {
                 if self.last.is_none_or(|old| old.rows < grid.rows) {
@@ -167,8 +215,7 @@ impl<W: Write> Screen<W> {
                     if abort {
                         self.out.write_all(b"\x1b[0m")?;
                     }
-                    self.out
-                        .write_all(if self.animated { b"\r\n" } else { b"\n" })?;
+                    self.out.write_all(self.terminal.newline)?;
                 }
                 Mode::Kitty => {
                     if abort && let Some(id) = self.image_id {
@@ -198,13 +245,17 @@ pub fn run(options: Options) -> Result<ExitCode> {
     let mut input = Input::open(&options.path)?;
     let terminal = Terminal::detect(&options);
     let tty = terminal.tty;
-    let out = io::BufWriter::with_capacity(32 * 1024, io::stdout().lock());
+    let out = io::stdout().lock();
     if let Mode::Symbols(mode) = terminal.mode
         && let Some(rows) = input.png_rows()?
     {
         let grid = Window::read(tty).layout(&options, tty, rows.size)?;
         let frame = Frame::text(rows, grid, mode, &options)?;
-        let mut screen = Screen::new(out, terminal, false);
+        let mut screen = Screen::new(
+            io::BufWriter::with_capacity(32 * 1024, out),
+            terminal,
+            false,
+        );
         screen.draw(&frame, grid)?;
         screen.finish(false)?;
         return Ok(ExitCode::SUCCESS);
@@ -218,7 +269,23 @@ pub fn run(options: Options) -> Result<ExitCode> {
     if animated {
         cancel.listen()?;
     }
-    let mut screen = Screen::new(out, terminal, animated);
+    #[cfg(unix)]
+    let out = AnimatedOutput {
+        out,
+        cancel: animated.then_some(&cancel),
+        chunk: if tty {
+            256
+        } else if cfg!(target_os = "linux") {
+            4096
+        } else {
+            512
+        },
+    };
+    let mut screen = Screen::new(
+        io::BufWriter::with_capacity(32 * 1024, out),
+        terminal,
+        animated,
+    );
     let mut deadline = None;
     loop {
         if let Some(code) = cancel.status() {
@@ -237,10 +304,14 @@ pub fn run(options: Options) -> Result<ExitCode> {
                 continue; // Refit this frame. Do not advance or restart its timer.
             }
         }
-        screen.draw(&frame, grid)?;
         if let Some(code) = cancel.status() {
             return Ok(code);
         }
+        let result = screen.draw(&frame, grid);
+        if let Some(code) = cancel.status() {
+            return Ok(code);
+        }
+        result?;
         let Media::Gif(gif) = &mut media else {
             break;
         };
@@ -272,6 +343,7 @@ mod tests {
             tty: true,
             mode: Mode::Symbols(Symbols::Half),
             depth: Depth::Indexed,
+            newline: b"\r\n",
         };
         {
             let mut screen = Screen::new(&mut data, terminal, true);

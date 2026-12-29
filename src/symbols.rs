@@ -277,6 +277,7 @@ pub fn write(
     grid: Grid,
     mode: Symbols,
     depth: Depth,
+    newline: &[u8],
 ) -> io::Result<()> {
     let (sx, sy) = mode.samples();
     let stride = (sx * grid.cols) as usize;
@@ -284,7 +285,7 @@ pub fn write(
     for (y, band) in pixels.chunks_exact(stride * sy as usize).enumerate() {
         row.clear();
         if y > 0 {
-            row.push(b'\n');
+            row.extend_from_slice(newline);
         }
         let mut paint = Paint::default();
         for x in 0..grid.cols as usize {
@@ -388,6 +389,7 @@ mod tests {
             Grid { cols: 3, rows: 1 },
             Half,
             Depth::Indexed,
+            b"\n",
         )
         .unwrap();
         assert_eq!(
@@ -405,6 +407,7 @@ mod tests {
             Grid { cols: 1, rows: 1 },
             Quad,
             Depth::Mono,
+            b"\n",
         )
         .unwrap();
         assert_eq!(bytes, "▚".as_bytes());
