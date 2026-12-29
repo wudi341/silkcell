@@ -52,37 +52,80 @@ fn mean(sum: [i32; 3], count: i32) -> Rgb {
     sum.map(|v| ((v + count / 2) / count) as u8)
 }
 
-/// Find the least squared-error two-cluster split before palette mapping.
-/// A partition and its inverse describe the same pair. Pin the last point
-/// and visit the remaining masks in Gray code order, changing one point at a time.
+#[derive(Clone, Copy)]
+struct Step {
+    slot: u8,
+    mask: u8,
+    weight: u16,
+}
+
+/// Pin the last point, because a partition and its complement share a cost.
+/// Consecutive Gray codes add or remove one point. Store the two signs in
+/// separate slots so a tile can reuse the same centered differences.
+const fn walk<const LEN: usize>(n: u16) -> [Step; LEN] {
+    let mut moves = [Step {
+        slot: 0,
+        mask: 0,
+        weight: 0,
+    }; LEN];
+    let mut i = 1;
+    while i <= LEN {
+        let mask = (i ^ (i >> 1)) as u8;
+        let bit = i.trailing_zeros() as u8;
+        let k = mask.count_ones() as u16;
+        moves[i - 1] = Step {
+            slot: bit + if mask & (1 << bit) == 0 { 8 } else { 0 },
+            mask,
+            // 1680 is a common multiple of k*(n-k) for both tile shapes.
+            weight: 1680 / (k * (n - k)),
+        };
+        i += 1;
+    }
+    moves
+}
+
+const QUADS: [Step; 7] = walk(4);
+const DOTS: [Step; 127] = walk(8);
+
+/// Maximizing between-group variance minimizes the within-group error.
+/// The centered sum for a subset is n*subset_sum - k*total.
 fn split<const N: usize>(pixels: &[Pixel; N], total: [i32; 3]) -> (u8, Rgb, Rgb) {
     let n = N as i32;
-    let mut mask = 0u8;
-    let mut sum = [0i32; 3];
-    let mut count = 0i32;
-    let mut best = (0i64, 1i64);
-    let mut chosen = (0, [0; 3], 0);
-    for step in 1u16..(1 << (N - 1)) {
-        let bit = step.trailing_zeros() as usize;
-        mask ^= 1 << bit;
-        let sign = if mask & (1 << bit) != 0 { 1 } else { -1 };
-        count += sign;
-        for (c, v) in sum.iter_mut().zip(pixels[bit]) {
-            *c += sign * i32::from(v);
-        }
-        // Total variance is fixed. Maximize between-group variance.
-        let delta = |i: usize| i64::from(n * sum[i] - count * total[i]).pow(2);
-        let gain = 30 * delta(0) + 59 * delta(1) + 11 * delta(2);
-        let denom = i64::from(count * (n - count));
-        if gain * best.1 > best.0 * denom {
-            best = (gain, denom);
-            chosen = (mask, sum, count);
-        }
-    }
-    let (mask, sum, count) = chosen;
-    if count == 0 {
+    if pixels[1..].iter().all(|p| p == &pixels[0]) {
         return (0, [0; 3], mean(total, n));
     }
+    let steps: &[Step] = if N == 4 { &QUADS } else { &DOTS };
+    let mut changes = [[0; 3]; 16];
+    for (i, p) in pixels[..N - 1].iter().enumerate() {
+        for j in 0..3 {
+            let delta = n * i32::from(p[j]) - total[j];
+            changes[i][j] = delta;
+            changes[i + 8][j] = -delta;
+        }
+    }
+    let (mut best, mut mask) = (0i64, 0u8);
+    let [mut r, mut g, mut b] = [0i32; 3];
+    for step in steps {
+        let diff = changes[step.slot as usize];
+        r += diff[0];
+        g += diff[1];
+        b += diff[2];
+        // Each magnitude is <= 255*k*(n-k) <= 4080. Widen before weighting.
+        let gain = i64::from(30 * r * r + 59 * g * g + 11 * b * b) * i64::from(step.weight);
+        if gain > best {
+            best = gain;
+            mask = step.mask;
+        }
+    }
+    let mut sum = [0; 3];
+    for (i, p) in pixels.iter().enumerate() {
+        if mask & (1 << i) != 0 {
+            for j in 0..3 {
+                sum[j] += i32::from(p[j]);
+            }
+        }
+    }
+    let count = mask.count_ones() as i32;
     let rest = std::array::from_fn(|i| total[i] - sum[i]);
     (mask, mean(sum, count), mean(rest, n - count))
 }
@@ -277,6 +320,50 @@ mod tests {
         for (i, c) in "⠁⠈⠂⠐⠄⠠⡀⢀".chars().enumerate() {
             assert_eq!(Braille.glyph(1 << i), c);
         }
+    }
+
+    #[test]
+    fn partitions_match_direct_search() {
+        // Independent objective, recomputing per-cluster means for every mask.
+        fn verify<const N: usize>(pixels: [Pixel; N]) {
+            let total = std::array::from_fn(|c| pixels.iter().map(|p| i32::from(p[c])).sum());
+            let (winner, _, _) = split(&pixels, total);
+            let loss = |mask: u8| {
+                let mut score = 0.0;
+                for (c, w) in [30.0, 59.0, 11.0].into_iter().enumerate() {
+                    let mut groups = [(0.0, 0.0); 2];
+                    for (i, p) in pixels.iter().enumerate() {
+                        let group = &mut groups[usize::from((mask >> i) & 1)];
+                        group.0 += f64::from(p[c]);
+                        group.1 += 1.0;
+                    }
+                    for (sum, size) in groups {
+                        if size > 0.0 {
+                            score -= w * sum * sum / size;
+                        }
+                    }
+                }
+                score
+            };
+            let actual = loss(winner);
+            for mask in 0..(1 << (N - 1)) {
+                assert!(actual <= loss(mask) + 0.000001);
+            }
+        }
+        let mut state = 17_u32;
+        for _ in 0..500 {
+            let mut pixel = |_| {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                let [r, g, b, _] = state.to_le_bytes();
+                [r, g, b, 255]
+            };
+            verify::<4>(std::array::from_fn(&mut pixel));
+            verify::<8>(std::array::from_fn(&mut pixel));
+        }
+        verify([RED; 8]);
+        verify([
+            [255; 4], [255; 4], [255; 4], [255; 4], [0; 4], [0; 4], [0; 4], [0; 4],
+        ]);
     }
 
     #[test]

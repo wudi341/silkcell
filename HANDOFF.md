@@ -56,3 +56,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Compared against the previous revision with [a reproducible A/B check](bench/compare_png.py). Twenty render pairs were byte-identical. Peak RSS fell from 67,968 KiB to 2,440 KiB for the 4096² RGBA stripe pattern. Small-image latency varied in both directions, as shown in [the measurements](bench/tuning.md).
 - Stable and MSRV passed 25 standard tests. Five source color layouts, six destination shapes, a truncated PNG and fallback rewind are covered. PTY tests, Clippy and Windows/macOS checks passed.
 - Next examine Braille work per cell, assess visible 256-color banding and run a separate black-box correctness and resource review.
+
+## 09 · Symbol search performance
+
+- Moved tile-independent Gray steps and variance factors to compile time. The per-pixel centered differences and integer bounds are documented in the implementation. Kept portable code after checking native CPU tuning.
+- A direct reference loss agreed on 1,002 test cases. All 32 end-to-end comparisons were byte-identical. In 31 interleaved launches, 240-column Braille median wall time on Chelsea fell from 42.4 to 26.2 ms. [Full results](bench/tuning.md) include quad and other widths.
+- All 26 standard Rust tests and Clippy passed. Next test indexed banding on real output, validate the wider compatibility matrix and review the CLI from outside the implementation.

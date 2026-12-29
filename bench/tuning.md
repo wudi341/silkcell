@@ -32,3 +32,22 @@ The old path allocated a complete decoded image before scaling it. The new path 
 | 4096×4096 RGBA stripes | 87.763 | 58.171 | 67,968 | 2,440 |
 
 These are interleaved runs against `9a9f0c4` on the [benchmark host](README.md). Use `python3 bench/compare_png.py OLD NEW` with two release executables. The test checks identical output in five mode/width combinations per input, then reports median wall time from 15 launches per version and median peak RSS from five separate launches each at 96 columns. The large synthetic case shows the memory effect clearly. Small images do not always run faster.
+
+## Symbol search
+
+Each two-color tile fixes one sample to eliminate complementary partitions. The first implementation recomputed subset sizes and variance factors while traversing Gray codes. The new implementation calculates the moves and denominators at compile time. For each pixel it prepares both signs of a centered RGB difference. The search still visits all 7 or 127 nontrivial partitions.
+
+The unit test `partitions_match_direct_search` recomputes group scores with floating-point arithmetic for 1,000 deterministic tiles plus edge cases. Checked all three photos and the chart in quad and Braille modes at 96 and 240 columns in both color depths against `65936eb`. All 32 outputs were byte-identical.
+
+Median wall time in ms for 31 paired process launches on Chelsea with truecolor to the null device, randomizing order within each pair.
+
+| Mode | Width | Before | After |
+|---|---:|---:|---:|
+| Quad | 96 | 9.500 | 8.428 |
+| Quad | 240 | 11.739 | 11.160 |
+| Quad | 390 | 18.387 | 17.048 |
+| Braille | 96 | 12.310 | 8.490 |
+| Braille | 240 | 42.406 | 26.172 |
+| Braille | 390 | 93.032 | 54.084 |
+
+A separate prototype using 120,000 deterministic tiles per pass compared generic x86-64 and local CPU tuning over 15 passes. With the new search the medians were 546 and 541 ns per tile respectively. This did not support requiring a particular CPU model. No custom SIMD, thread pool or target-native flags ship in the renderer. Dependencies and the compiler can still use optimized instructions.
