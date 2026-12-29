@@ -180,6 +180,14 @@ class Oracle(unittest.TestCase):
             np.testing.assert_allclose(raster, scale(pixels, cols, rows, matte), atol=1.0,
                                        err_msg=str((w, h, cols, rows)))
 
+    def test_red_blue_checker_example(self):
+        red, blue = [255, 0, 0], [0, 0, 255]
+        pixels = np.array([[red, blue], [blue, red]], dtype="uint8")
+        data = image_bytes(pixels)
+        for mode, expected in (("half", np.full((2, 2, 3), [188, 0, 188])), ("quad", pixels)):
+            wire = cli(data, "-w1", "-H1", "--cell-ratio", "1", "-m", mode, "-ctruecolor")
+            np.testing.assert_equal(cells(wire, 1, 1, "rgb"), expected)
+
     def test_partial_gif(self):
         actual = unpack_kitty(cli(partial_gif(), "--animate", "-mkitty"))
         self.assertEqual(len(actual), 4)

@@ -13,7 +13,7 @@ Chafa and Viu are external programs used only for comparison. No implementation,
 - Selected the [MIT](https://spdx.org/licenses/MIT.html) alternative where offered, [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html) for moxcms and pxfm, and [Zlib](https://spdx.org/licenses/Zlib.html) for the optional zlib-rs entry. Other alternatives offered by their authors remain available.
 - Included additional copyright lines, the cfg_aliases notices, and the license notes from rustix and linux-raw-sys. The image crate's JPEG encoder has an [IJG](https://spdx.org/licenses/IJG.html) notice. This software is based in part on the work of the Independent JPEG Group.
 - Four indirect objc2-family lock entries point to a monorepo license document. Their crates.io archives lack standalone license text. The inventory links to the respective commit and includes the MIT terms referenced there. These are inactive on the Linux build. The project does not redistribute Apple SDKs or crate sources.
-- The Rust toolchain is separate. The Linux archive includes the compiler's standard-library copyright inventory and accompanying license texts. See [Rust's copyright policy](https://github.com/rust-lang/rust/blob/main/COPYRIGHT). System libc, libm, the dynamic loader and libgcc_s are dynamically resolved on the test host, not shipped in the archive.
+- The Rust toolchain is separate. The Linux archive includes the compiler's standard-library copyright inventory and accompanying license texts. See [Rust's copyright policy](https://github.com/rust-lang/rust/blob/main/COPYRIGHT). System libc, libm, the dynamic loader and libgcc_s are dynamically resolved on the test host. They remain external system dependencies.
 
 ## Rechecking
 

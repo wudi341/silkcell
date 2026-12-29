@@ -184,6 +184,23 @@ class TerminalTests(unittest.TestCase):
         self.assertNotIn(0, ids)
         self.assertTrue(out.endswith(b"\x1b[?25h"))
 
+    def test_symbol_resize_clears_only_previous_rows(self):
+        self.image.write_bytes(gif([14, 2]))
+        resized = []
+
+        def shrink(_, master, data):
+            if not resized and data.count(b"\x1b[0m") >= 8:
+                resize(master, 8, 10)
+                resized.append(True)
+
+        wire = self.render("-m", "quad", size=(16, 12), on_read=shrink)
+        self.assertTrue(resized)
+        self.assertEqual(wire.count(b"\x1b[16X"), 8)
+        self.assertEqual(wire.count(b"\x1b[0m"), 8 + 4)
+        self.assertNotIn(b"\x1b[2J", wire)
+        self.assertNotIn(b"\x1b[J", wire)
+        self.assertTrue(wire.endswith(b"\x1b[?25h"))
+
     def test_gif_redirect_still_and_forced(self):
         self.image.write_bytes(gif([3, 4, 2]))
         def pipe(*flags):
