@@ -51,3 +51,16 @@ Median wall time in ms for 31 paired process launches on Chelsea with truecolor 
 | Braille | 390 | 93.032 | 54.084 |
 
 A separate prototype using 120,000 deterministic tiles per pass compared generic x86-64 and local CPU tuning over 15 passes. With the new search the medians were 546 and 541 ns per tile respectively. This did not support requiring a particular CPU model. No custom SIMD, thread pool or target-native flags ship in the renderer. Dependencies and the compiler can still use optimized instructions.
+
+## Optional indexed dithering
+
+Run `python3 bench/dither.py` on the release build. The averages below use the same three photos and ideal masks as the main test. Pooled PSNR compares non-overlapping 8×8 mean RGB patches in the reference and reconstructed images. This approximates the local color seen from farther away.
+
+| Mode | Diffusion | PSNR dB | Pooled PSNR dB | Bytes |
+|---|---|---:|---:|---:|
+| Half | off | 21.66 | 24.63 | 23,110 |
+| Half | on | 19.48 | 30.48 | 45,238 |
+| Quad | off | 21.91 | 24.71 | 24,520 |
+| Quad | on | 19.68 | 29.89 | 44,818 |
+
+Serpentine Floyd–Steinberg diffusion makes area averages much more faithful but increases grain, local pixel error and output traffic. It is opt-in. On an animation the moving grain can be distracting.

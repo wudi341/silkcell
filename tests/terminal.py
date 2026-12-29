@@ -145,6 +145,7 @@ class TerminalTests(unittest.TestCase):
             self.assertNotIn(b"\x1b_G", out)
             self.assert_shape(out, 20, 10)
         self.assertIn(b"8;5;", self.render("-c", "256", TERM="xterm-kitty"))
+        self.assertIn(b"8;5;", self.render("--dither", TERM="xterm-kitty"))
         self.assertIn(b"\x1b_G", self.render("-m", "kitty"))
         self.assertNotIn(b"\x1b_G", self.render("-m", "half", TERM="xterm-kitty"))
 

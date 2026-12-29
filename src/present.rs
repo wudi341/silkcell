@@ -67,11 +67,14 @@ impl<'a> Frame<'a> {
         options: &Options,
     ) -> Result<Self> {
         let (sx, sy) = mode.samples();
-        let pixels = scale::resize(
+        let mut pixels = scale::resize(
             source,
             (grid.cols * sx, grid.rows * sy),
             scale::Background::new(options.matte, false),
         )?;
+        if options.dither {
+            crate::color::diffuse(&mut pixels, (grid.cols * sx) as usize);
+        }
         Ok(Self::Text(mode, pixels))
     }
 

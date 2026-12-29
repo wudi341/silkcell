@@ -101,6 +101,44 @@ pub fn closer_to_foreground(p: Rgb, fg: u8, bg: u8) -> bool {
     error(p, palette(fg)) < error(p, palette(bg))
 }
 
+/// Serpentine Floyd–Steinberg diffusion on the sample grid. Reset errors
+/// per frame and discard them at transparent samples. The padded columns
+/// catch residuals that leave the image without special cases on each edge.
+pub fn diffuse(pixels: &mut [[u8; 4]], width: usize) {
+    let mut current = vec![[0i16; 3]; width + 2];
+    let mut next = current.clone();
+    for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
+        let reverse = y % 2 == 1;
+        for pos in 0..width {
+            let i = if reverse { width - pos } else { pos + 1 };
+            let pixel = &mut row[i - 1];
+            if pixel[3] == 0 {
+                continue;
+            }
+            let input = std::array::from_fn(|c| {
+                let correction = (current[i][c] + 8).div_euclid(16);
+                (i16::from(pixel[c]) + correction).clamp(0, 255) as u8
+            });
+            let chosen = palette(nearest(input));
+            pixel[..3].copy_from_slice(&chosen);
+            let (back, forward) = if reverse {
+                (i + 1, i - 1)
+            } else {
+                (i - 1, i + 1)
+            };
+            for c in 0..3 {
+                let e = i16::from(input[c]) - i16::from(chosen[c]);
+                current[forward][c] += 7 * e;
+                next[back][c] += 3 * e;
+                next[i][c] += 5 * e;
+                next[forward][c] += e;
+            }
+        }
+        std::mem::swap(&mut current, &mut next);
+        next.fill([0; 3]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,5 +177,18 @@ mod tests {
             let best = colors.iter().map(|&p| error(point, p)).min().unwrap();
             assert_eq!(chosen, best, "{point:?}");
         }
+    }
+    #[test]
+    fn diffusion_conserves_flat_tone() {
+        let mut pixels = vec![[70, 70, 70, 255]; 64 * 64];
+        diffuse(&mut pixels, 64);
+        let average = pixels.iter().map(|p| f64::from(p[0])).sum::<f64>() / pixels.len() as f64;
+        assert!((average - 70.0).abs() < 0.5);
+        assert!(pixels.iter().any(|p| p[0] == 68));
+        assert!(pixels.iter().any(|p| p[0] == 78));
+        let mut line = [[100, 50, 91, 255], [0, 0, 0, 0], [100, 50, 91, 255]];
+        diffuse(&mut line, 1);
+        assert_eq!(line[0], line[2]);
+        assert_eq!(line[1], [0; 4]);
     }
 }

@@ -62,3 +62,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Moved tile-independent Gray steps and variance factors to compile time. The per-pixel centered differences and integer bounds are documented in the implementation. Kept portable code after checking native CPU tuning.
 - A direct reference loss agreed on 1,002 test cases. All 32 end-to-end comparisons were byte-identical. In 31 interleaved launches, 240-column Braille median wall time on Chelsea fell from 42.4 to 26.2 ms. [Full results](bench/tuning.md) include quad and other widths.
 - All 26 standard Rust tests and Clippy passed. Next test indexed banding on real output, validate the wider compatibility matrix and review the CLI from outside the implementation.
+
+## 10 · Indexed gradients
+
+- Added optional serpentine error diffusion for 256-color text. It resets at each frame and does not carry error through transparent samples.
+- [The experiment](bench/tuning.md) improved half-block pooled PSNR from 24.63 to 30.48 dB on the photos, while raw PSNR decreased and output nearly doubled. Left diffusion off by default. The command line rejects conflicting depth and Kitty options.
+- The flat-tone, transparency, option and PTY assertions passed. Next use independent fixtures and terminal captures to check results beyond the internal test suite.

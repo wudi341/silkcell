@@ -12,6 +12,7 @@ Usage: silkcell [OPTIONS] <IMAGE | ->
 
   -m, --mode MODE       auto, half, quad, braille, kitty
   -c, --color DEPTH     auto, truecolor, 256, none
+      --dither          diffuse color error (implies --color 256)
   -w, --width COLS      maximum columns (default: window width or 80)
   -H, --height ROWS     maximum rows (default: window minus one line)
       --cell-ratio W/H  character width divided by height (default: measured or 1/2)
@@ -42,6 +43,7 @@ pub struct Options {
     pub ratio: Option<f64>,
     pub matte: Option<Rgb>,
     pub animate: Option<bool>,
+    pub dither: bool,
 }
 
 #[derive(Debug)]
@@ -84,6 +86,7 @@ pub fn parse(mut parser: lexopt::Parser) -> Result<Command> {
     let mut opts = Options::default();
     while let Some(arg) = parser.next()? {
         match arg {
+            Long("dither") => opts.dither = true,
             Long(flag @ ("still" | "animate")) => {
                 let animate = flag == "animate";
                 if opts.animate.is_some_and(|old| old != animate) {
@@ -126,6 +129,12 @@ pub fn parse(mut parser: lexopt::Parser) -> Result<Command> {
     if opts.path.is_empty() {
         return Err("expected an image path or - for stdin. Try --help".into());
     }
+    if opts.dither {
+        if opts.depth.is_some_and(|d| d != Depth::Indexed) {
+            return Err("--dither requires --color 256 or auto".into());
+        }
+        opts.depth = Some(Depth::Indexed);
+    }
     if opts.mode == Some(Mode::Kitty) && opts.depth.is_some() {
         return Err(
             "--color selects character output and cannot be combined with --mode kitty".into(),
@@ -158,6 +167,23 @@ mod tests {
         assert_eq!(o.ratio, Some(0.5));
         assert_eq!(o.matte, Some([248, 196, 32]));
         assert_eq!(o.path, "-image");
+    }
+
+    #[test]
+    fn dither_selects_indexed_text() {
+        let Command::Render(o) = parse(lexopt::Parser::from_args(["--dither", "img"])).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(o.depth, Some(Depth::Indexed));
+        for args in [["-c", "truecolor"], ["-c", "none"], ["-m", "kitty"]] {
+            assert!(
+                parse(lexopt::Parser::from_args([
+                    args[0], args[1], "--dither", "image"
+                ]))
+                .is_err()
+            );
+        }
     }
 
     #[test]
