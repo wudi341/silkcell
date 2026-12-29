@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  OPENBLAS_NUM_THREADS: "1"
+
+jobs:
+  native:
+    name: Stable / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare toolchains
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          python -m pip install --only-binary=:all: --require-hashes -r tools/ci-requirements.txt
+      - name: Check formatting and lint
+        if: runner.os == 'Linux'
+        run: |
+          cargo +stable fmt --all --check
+          cargo +stable clippy --all-targets --locked -- -D warnings
+      - name: Build and test
+        run: |
+          cargo +stable test --release --locked
+          cargo +stable build --release --locked
+      - name: Compare CLI output to an independent pixel oracle
+        shell: bash
+        run: |
+          exe=target/release/silkcell
+          if [[ "$RUNNER_OS" == "Windows" ]]; then exe="$exe.exe"; fi
+          python tests/oracle.py "$exe"
+      - name: Exercise PTYs, signals and malformed streams
+        if: runner.os == 'Linux'
+        run: |
+          python tests/terminal.py target/release/silkcell
+          python tests/robustness.py target/release/silkcell
+          cargo +stable test --release --locked full_rgb_cube -- --ignored
+          (cd bench/images && sha256sum -c SHA256SUMS)
+          python bench/test_quality.py
+          python bench/summary.py
+
+  minimum:
+    name: Minimum Rust 1.88
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: cargo +1.88.0 test --locked
+
+  dependencies:
+    name: Locked dependencies and notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Review the lockfile
+        run: |
+          cargo fetch --locked
+          python3 tools/notices.py --check
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz" -o deny.tar.gz
+          echo 'f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tar.gz' | sha256sum -c -
+          tar -xzf deny.tar.gz --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+          export PATH="$RUNNER_TEMP:$PATH"
+          cd "$GITHUB_WORKSPACE"
+          cargo deny --locked check advisories licenses sources

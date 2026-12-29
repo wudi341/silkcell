@@ -7,7 +7,7 @@ description = "Render images and GIFs as Unicode cells or Kitty graphics in a te
 license = "MIT"
 categories = ["command-line-utilities", "multimedia::images"]
 keywords = ["terminal", "unicode", "image", "kitty", "braille"]
-exclude = ["/.github", "/dist", "/bench/results"]
+exclude = ["/dist"]
 
 [dependencies]
 base64 = "0.23.1"

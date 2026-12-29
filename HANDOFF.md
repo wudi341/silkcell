@@ -99,3 +99,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Generated third-party notices from all 46 locked registry entries, including package-specific extra notices, source-level copyrights, the JPEG attribution and fixed-revision license references for optional packages without standalone texts. Documented source and binary obligations in [distribution notes](docs/distribution.md).
 - Verified the generator output and ran cargo-deny 0.22.3 for advisories, licenses and sources. These checks passed against RustSec revision 5cc074cad4ab8adfbef8aa64eab99e3a7acfb923. Linux links system libraries dynamically. A 32-bit Linux cross-target check also passed.
 - Next add read-only CI, bilingual usage and build documentation, and verify source and Linux packages from the committed tree. The local deliverables must include the standard library notices for the exact compiler used.
+
+## 16 · Usage and continuous integration
+
+- Added [Chinese](README.md) and [English](README.en.md) guides, documented limits, examples, terminal behavior, measured tradeoffs and licensing. Checked local Markdown targets. Marked test media binary for cross-platform checkouts.
+- Added a read-only GitHub Actions workflow with pinned action commits and hashes for the test wheels and cargo-deny. The jobs cover stable Rust on three operating systems, MSRV, PTYs, full palette verification, external oracles, fixture checksums and dependency review. actionlint 1.7.12 passed.
+- The Linux workflow commands passed locally with a fresh CPython 3.12 environment from the pinned requirements. The hosted workflow has not run. The release builder will verify what actually lands in each archive.
