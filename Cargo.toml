@@ -1,0 +1,19 @@
+[package]
+name = "silkcell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Render images and GIFs as Unicode cells or Kitty graphics in a terminal"
+license = "MIT"
+categories = ["command-line-utilities", "multimedia::images"]
+keywords = ["terminal", "unicode", "image", "kitty", "braille"]
+exclude = ["/.github", "/dist", "/bench/results"]
+
+[dependencies]
+gif = { version = "0.14.2", default-features = false, features = ["std"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
