@@ -93,3 +93,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Ran [the full 68-row matrix](bench/results/final.csv) with 31 shuffled timing rounds and five RSS measurements per case. The summary checks completeness, percentiles and quality fields. Kept the synthetic chart separate from the three photos.
 - Added an original variable-delay test GIF and a timing/retention harness. All 40 frames arrived on seven runs of each backend. Schedules occasionally slipped under VM load, so the report includes the slowest span and worst p95 error. All 1,000 frames of a 500 MiB decoded sequence completed under a 96 MiB address-space ceiling with 3,184 KiB peak RSS.
 - Next verify notices for the locked crates and Rust runtime, finalize bilingual documentation, CI and local acceptance. No external release has been created.
+
+## 15 · Dependency review
+
+- Generated third-party notices from all 46 locked registry entries, including package-specific extra notices, source-level copyrights, the JPEG attribution and fixed-revision license references for optional packages without standalone texts. Documented source and binary obligations in [distribution notes](docs/distribution.md).
+- Verified the generator output and ran cargo-deny 0.22.3 for advisories, licenses and sources. These checks passed against RustSec revision 5cc074cad4ab8adfbef8aa64eab99e3a7acfb923. Linux links system libraries dynamically. A 32-bit Linux cross-target check also passed.
+- Next add read-only CI, bilingual usage and build documentation, and verify source and Linux packages from the committed tree. The local deliverables must include the standard library notices for the exact compiler used.
