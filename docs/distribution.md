@@ -29,3 +29,16 @@ cargo tree --locked --edges normal,build
 The [generator](../tools/notices.py) reads Cargo metadata and local registry files offline. It checks for missing packages and unknown license combinations. Regenerate with `python3 tools/notices.py` after reviewing changes to dependencies, notices, bundled materials and target-specific packages. A successful registry-license check alone cannot detect every file-level notice.
 
 For a binary distribution keep LICENSE, THIRD-PARTY-NOTICES.txt and the matching toolchain notices together with the executable. If adding vendored sources, review their separate source redistribution conditions first.
+
+## Local Linux package verification
+
+The helper below is for the Linux x86-64 GNU build host. It works from a clean, committed main branch and uses the cached dependency sources. Use the CPython 3.12 test environment and a Rust distribution with `share/doc/rust/COPYRIGHT-library.html` and the accompanying licenses. The output directory must be new.
+
+```sh
+cargo fetch --locked
+python3 -m pip install --only-binary=:all: --require-hashes -r tools/ci-requirements.txt
+python3 tools/package.py --out dist/local-check
+(cd dist/local-check && sha256sum -c SHA256SUMS)
+```
+
+The builder checks the Git inventory, extracts the source archive, rebuilds offline with remapped local paths and runs the PTY, pixel and malformed-input suites against the extracted binary. It verifies the Git bundle by cloning it and comparing HEAD, then hashes all three artifacts. A Git bundle can be opened with `git clone silkcell-v0.1.0.bundle silkcell`. No release service, network write or tag creation is part of this command.

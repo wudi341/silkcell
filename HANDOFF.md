@@ -105,3 +105,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added [Chinese](README.md) and [English](README.en.md) guides, documented limits, examples, terminal behavior, measured tradeoffs and licensing. Checked local Markdown targets. Marked test media binary for cross-platform checkouts.
 - Added a read-only GitHub Actions workflow with pinned action commits and hashes for the test wheels and cargo-deny. The jobs cover stable Rust on three operating systems, MSRV, PTYs, full palette verification, external oracles, fixture checksums and dependency review. actionlint 1.7.12 passed.
 - The Linux workflow commands passed locally with a fresh CPython 3.12 environment from the pinned requirements. The hosted workflow has not run. The release builder will verify what actually lands in each archive.
+
+## 17 · Offline release preparation
+
+- Added versioned release notes and [a local package builder](tools/package.py) for the source snapshot, Linux GNU binary with notices, full Git bundle and SHA-256 manifest. The builder uses the committed tree and contains no remote publishing step.
+- GitHub preflight reported contents and workflow write access without repository Administration write access. The [personal repository creation endpoint](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) requires Administration write for a GitHub App user token. Stopped remote publication before any mutation. No remote, public tag, issue or pull request was created.
+- Local verification continues. Next rebuild from the archive, rerun the CLI tests on its unpacked executable, verify a fresh bundle clone and inspect the delivered file lists and checksums.
