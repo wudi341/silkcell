@@ -87,3 +87,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - All three silkcell sessions showed the photograph with following text below it. [Platform notes](docs/platforms.md) distinguish protocols from actual display and separate cross-checks from native tests.
 - Added a private-display capture harness and inspected [native versus quad](docs/images/native.png) and [symbol modes](docs/images/symbols.png). Included only stripped demo captures and aggregate session records, with photo credit links.
 - Next verify sustained GIF memory and timing, complete dependency and release-material auditing, add CI and rerun final measurements on the release candidate.
+
+## 14 · Final benchmark and GIF retention
+
+- Ran [the full 68-row matrix](bench/results/final.csv) with 31 shuffled timing rounds and five RSS measurements per case. The summary checks completeness, percentiles and quality fields. Kept the synthetic chart separate from the three photos.
+- Added an original variable-delay test GIF and a timing/retention harness. All 40 frames arrived on seven runs of each backend. Schedules occasionally slipped under VM load, so the report includes the slowest span and worst p95 error. All 1,000 frames of a 500 MiB decoded sequence completed under a 96 MiB address-space ceiling with 3,184 KiB peak RSS.
+- Next verify notices for the locked crates and Rust runtime, finalize bilingual documentation, CI and local acceptance. No external release has been created.
