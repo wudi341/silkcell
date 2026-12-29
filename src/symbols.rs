@@ -141,6 +141,18 @@ fn cell<const N: usize>(pixels: [Pixel; N], depth: Depth, x: usize, y: usize) ->
     }
     let fg = depth.ink(a);
     let bg = depth.ink(b);
+    if N == 4
+        && let (Ink::Index(f), Ink::Index(b)) = (fg, bg)
+        && f != b
+        && mask != 0
+    {
+        mask = 0;
+        for (i, [r, g, bp, _]) in pixels.into_iter().enumerate() {
+            if crate::color::closer_to_foreground([r, g, bp], f, b) {
+                mask |= 1 << i;
+            }
+        }
+    }
     Cell {
         mask: if fg == bg { 0 } else { mask },
         fg,

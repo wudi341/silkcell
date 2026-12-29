@@ -43,3 +43,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - The first scorer rejected CRLF, inverse video and a final row using default background. Examined the actual streams and added explicit handling for these cases, XTerm palette defaults and negative tests. Four independent scorer checks passed.
 - Completed 68 configurations at 11 repetitions each. Across the three photos the mean of RGB half-block median times was 8.12 ms for silkcell, 27.99 ms for Chafa and 10.17 ms for Viu on this VM. Ideal block SSIM-Y averaged 0.784, 0.784 and 0.763. The indexed modes and Braille CPU cost leave room for improvement.
 - Next evaluate perceptual palette choices, quality versus output costs and optimization candidates against this baseline. Preserve byte equivalence for optimizations that should not affect quality.
+
+## 07 · Palette refinement
+
+- Tried several channel and brightness weightings, including perceptual projections, then selected a three-candidate quadratic search and a mask reassignment step for indexed quadrants. Recorded the reason and tradeoffs in [tuning notes](bench/tuning.md).
+- The brute-force oracle exposed a fractional threshold error on (165,49,124). Fixed the comparison, added the reproducer and verified every one of 16,777,216 RGB points against all 240 fixed palette entries in release mode. All ordinary tests and the PTY suite also passed.
+- Next reduce the dominant decoded-image allocation for large PNG-to-text renders and measure it against the current binary. Keep a buffered path for cases requiring random access.
