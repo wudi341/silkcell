@@ -36,3 +36,10 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added signal flags, cursor restoration on success and early return, scoped cleanup for the animation image identifier and graceful handling of a broken pipe. Normal completion leaves the last frame visible.
 - Rust 1.88 and stable passed 22 tests. Cross-target checks passed for x86_64 Windows GNU and Apple Silicon macOS. All eight PTY groups passed in debug and after rebuilding release. The suite checks frame timing and pixels, resize, truncated second frame, and SIGINT, SIGTERM and SIGHUP during a 650-second delay. A premature run against the previous release binary failed, so the release check now explicitly follows a completed build.
 - Next measure the independent baselines, including output semantics, before any performance and color refinements.
+
+## 06 · Independent baseline
+
+- Added three attributed CC0 photos with SHA-256 checks, a synthetic calibration chart, a standalone Python ANSI decoder and a Linux CLI benchmark. See [method and limitations](bench/README.md).
+- The first scorer rejected CRLF, inverse video and a final row using default background. Examined the actual streams and added explicit handling for these cases, XTerm palette defaults and negative tests. Four independent scorer checks passed.
+- Completed 68 configurations at 11 repetitions each. Across the three photos the mean of RGB half-block median times was 8.12 ms for silkcell, 27.99 ms for Chafa and 10.17 ms for Viu on this VM. Ideal block SSIM-Y averaged 0.784, 0.784 and 0.763. The indexed modes and Braille CPU cost leave room for improvement.
+- Next evaluate perceptual palette choices, quality versus output costs and optimization candidates against this baseline. Preserve byte equivalence for optimizations that should not affect quality.
