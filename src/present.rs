@@ -11,7 +11,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use crate::geometry::Grid;
-use crate::media::{Media, View};
+use crate::media::{Input, Media, Scanlines, View};
 use crate::options::{Mode, Options};
 use crate::terminal::{Terminal, Window};
 use crate::{Result, kitty, scale, symbols};
@@ -60,18 +60,36 @@ enum Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
-    fn prepare(view: View<'a>, grid: Grid, window: Window, mode: Mode, options: &Options) -> Self {
+    fn text(
+        source: impl Scanlines,
+        grid: Grid,
+        mode: symbols::Symbols,
+        options: &Options,
+    ) -> Result<Self> {
+        let (sx, sy) = mode.samples();
+        let pixels = scale::resize(
+            source,
+            (grid.cols * sx, grid.rows * sy),
+            scale::Background::new(options.matte, false),
+        )?;
+        Ok(Self::Text(mode, pixels))
+    }
+
+    fn prepare(
+        view: View<'a>,
+        grid: Grid,
+        window: Window,
+        mode: Mode,
+        options: &Options,
+    ) -> Result<Self> {
         match mode {
-            Mode::Symbols(symbols) => {
-                let (sx, sy) = symbols.samples();
-                let pixels = scale::resize(
-                    view,
-                    (grid.cols * sx, grid.rows * sy),
-                    scale::Background::new(options.matte, false),
-                );
-                Self::Text(symbols, pixels)
-            }
-            Mode::Kitty => Self::Graphics(kitty::Image::new(view, grid, window, options.matte)),
+            Mode::Symbols(symbols) => Self::text(view, grid, symbols, options),
+            Mode::Kitty => Ok(Self::Graphics(kitty::Image::new(
+                view,
+                grid,
+                window,
+                options.matte,
+            )?)),
         }
     }
 }
@@ -174,9 +192,21 @@ impl<W: Write> Drop for Screen<W> {
 }
 
 pub fn run(options: Options) -> Result<ExitCode> {
-    let mut media = Media::open(&options.path)?;
+    let mut input = Input::open(&options.path)?;
     let terminal = Terminal::detect(&options);
     let tty = terminal.tty;
+    let out = io::BufWriter::with_capacity(32 * 1024, io::stdout().lock());
+    if let Mode::Symbols(mode) = terminal.mode
+        && let Some(rows) = input.png_rows()?
+    {
+        let grid = Window::read(tty).layout(&options, tty, rows.size)?;
+        let frame = Frame::text(rows, grid, mode, &options)?;
+        let mut screen = Screen::new(out, terminal, false);
+        screen.draw(&frame, grid)?;
+        screen.finish(false)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut media = input.buffered()?;
     let animated = matches!(media, Media::Gif(_))
         && options
             .animate
@@ -185,7 +215,6 @@ pub fn run(options: Options) -> Result<ExitCode> {
     if animated {
         cancel.listen()?;
     }
-    let out = io::BufWriter::with_capacity(32 * 1024, io::stdout().lock());
     let mut screen = Screen::new(out, terminal, animated);
     let mut deadline = None;
     loop {
@@ -195,7 +224,7 @@ pub fn run(options: Options) -> Result<ExitCode> {
         let window = Window::read(tty);
         let view = media.view();
         let grid = window.layout(&options, tty, view.size)?;
-        let frame = Frame::prepare(view, grid, window, screen.terminal.mode, &options);
+        let frame = Frame::prepare(view, grid, window, screen.terminal.mode, &options)?;
         if let Some(target) = deadline {
             cancel.wait(target);
             if let Some(code) = cancel.status() {

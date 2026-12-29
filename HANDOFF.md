@@ -49,3 +49,10 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Tried several channel and brightness weightings, including perceptual projections, then selected a three-candidate quadratic search and a mask reassignment step for indexed quadrants. Recorded the reason and tradeoffs in [tuning notes](bench/tuning.md).
 - The brute-force oracle exposed a fractional threshold error on (165,49,124). Fixed the comparison, added the reproducer and verified every one of 16,777,216 RGB points against all 240 fixed palette entries in release mode. All ordinary tests and the PTY suite also passed.
 - Next reduce the dominant decoded-image allocation for large PNG-to-text renders and measure it against the current binary. Keep a buffered path for cases requiring random access.
+
+## 08 · Streaming ordinary PNGs
+
+- The resampler now consumes scanlines, so the common PNG-to-character path no longer allocates the entire source raster. Buffered decoding remains available for interlacing, 16-bit conversion, EXIF, APNG and native graphics.
+- Compared against the previous revision with [a reproducible A/B check](bench/compare_png.py). Twenty render pairs were byte-identical. Peak RSS fell from 67,968 KiB to 2,440 KiB for the 4096² RGBA stripe pattern. Small-image latency varied in both directions, as shown in [the measurements](bench/tuning.md).
+- Stable and MSRV passed 25 standard tests. Five source color layouts, six destination shapes, a truncated PNG and fallback rewind are covered. PTY tests, Clippy and Windows/macOS checks passed.
+- Next examine Braille work per cell, assess visible 256-color banding and run a separate black-box correctness and resource review.

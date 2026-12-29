@@ -36,7 +36,12 @@ pub enum Media {
     Gif(Box<Animation>),
 }
 
-impl Media {
+trait Seekable: BufRead + Seek {}
+impl<R: BufRead + Seek> Seekable for R {}
+
+pub struct Input(Box<dyn Seekable>);
+
+impl Input {
     pub fn open(path: &OsStr) -> Result<Self> {
         if path == "-" {
             let mut input = Vec::new();
@@ -45,14 +50,112 @@ impl Media {
                 .take(MAX_INPUT + 1)
                 .read_to_end(&mut input)?;
             check_length(input.len() as u64)?;
-            Self::decode(Cursor::new(input))
+            Ok(Self(Box::new(Cursor::new(input))))
         } else {
             let file = File::open(path)?;
             check_length(file.metadata()?.len())?;
-            Self::decode(BufReader::new(file))
+            Ok(Self(Box::new(BufReader::new(file))))
         }
     }
 
+    /// Non-interlaced PNGs can feed the text scaler one scanline at a time.
+    /// Other paths rewind and use the common buffered decoder.
+    pub fn png_rows(&mut self) -> Result<Option<PngRows<'_>>> {
+        if !self.0.fill_buf()?.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Ok(None);
+        }
+        let limits = png::Limits {
+            bytes: MAX_DECODE as usize,
+        };
+        let mut decoder = png::Decoder::new_with_limits(self.0.as_mut(), limits);
+        decoder.set_ignore_text_chunk(true);
+        decoder.set_ignore_iccp_chunk(true);
+        decoder.set_transformations(png::Transformations::EXPAND);
+        let info = decoder.read_header_info()?;
+        check_size((info.width, info.height))?;
+        if info.interlaced || info.bit_depth == png::BitDepth::Sixteen {
+            return Ok(None);
+        }
+        let reader = decoder.read_info()?;
+        let info = reader.info();
+        if info.exif_metadata.is_some()
+            || info.animation_control.is_some()
+            || info.frame_control.is_some()
+        {
+            return Ok(None);
+        }
+        let (color, depth) = reader.output_color_type();
+        if depth != png::BitDepth::Eight || color == png::ColorType::Indexed {
+            return Ok(None);
+        }
+        Ok(Some(PngRows {
+            size: (info.width, info.height),
+            channels: color.samples(),
+            reader,
+            next: 0,
+        }))
+    }
+
+    pub fn buffered(mut self) -> Result<Media> {
+        self.0.rewind()?;
+        Media::decode(self.0)
+    }
+}
+
+pub trait Scanlines {
+    fn layout(&self) -> ((u32, u32), usize);
+    fn row(&mut self, index: usize) -> Result<&[u8]>;
+    fn finish(&mut self) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl Scanlines for View<'_> {
+    fn layout(&self) -> ((u32, u32), usize) {
+        (self.size, self.channels)
+    }
+    fn row(&mut self, index: usize) -> Result<&[u8]> {
+        let stride = self.size.0 as usize * self.channels;
+        Ok(&self.bytes[index * stride..(index + 1) * stride])
+    }
+}
+
+pub struct PngRows<'a> {
+    reader: png::Reader<&'a mut (dyn Seekable + 'static)>,
+    pub size: (u32, u32),
+    channels: usize,
+    next: usize,
+}
+
+impl Scanlines for PngRows<'_> {
+    fn layout(&self) -> ((u32, u32), usize) {
+        (self.size, self.channels)
+    }
+    fn row(&mut self, index: usize) -> Result<&[u8]> {
+        if self.next != index {
+            return Err("non-sequential PNG scanline request".into());
+        }
+        self.next += 1;
+        let row = self
+            .reader
+            .next_row()?
+            .ok_or("incomplete PNG image")?
+            .data();
+        if row.len() != self.size.0 as usize * self.channels {
+            return Err("invalid PNG scanline length".into());
+        }
+        Ok(row)
+    }
+    fn finish(&mut self) -> Result<()> {
+        if self.reader.next_row()?.is_some() {
+            return Err("unexpected PNG scanlines".into());
+        }
+        self.reader.finish()?;
+        Ok(())
+    }
+}
+
+impl Media {
     fn decode<R: BufRead + Seek + 'static>(input: R) -> Result<Self> {
         let mut reader = ImageReader::new(input).with_guessed_format()?;
         match reader.format() {
@@ -245,6 +348,71 @@ mod tests {
         assert!(check_length(MAX_INPUT + 1).is_err());
         assert!(Media::decode(Cursor::new(b"not a picture")).is_err());
         assert!(Media::decode(Cursor::new(b"GIF89a")).is_err());
+    }
+
+    fn sample_png(color: png::ColorType, depth: png::BitDepth) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 11, 7);
+            encoder.set_color(color);
+            encoder.set_depth(depth);
+            if color == png::ColorType::Indexed {
+                encoder.set_palette(vec![3, 5, 7, 101, 113, 127, 249, 123, 58]);
+                encoder.set_trns(vec![0, 111, 255]);
+            }
+            let bpp = color.samples()
+                * if depth == png::BitDepth::Sixteen {
+                    2
+                } else {
+                    1
+                };
+            let data: Vec<_> = (0..11 * 7 * bpp)
+                .map(|i| {
+                    if color == png::ColorType::Indexed {
+                        (i % 3) as u8
+                    } else {
+                        (i * 73 + i / 3) as u8
+                    }
+                })
+                .collect();
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&data)
+                .unwrap();
+        }
+        bytes
+    }
+
+    #[test]
+    fn streaming_and_buffered_scale_identically() {
+        use crate::scale::{Background, resize};
+        use png::ColorType::*;
+        for color in [Rgb, Rgba, Grayscale, GrayscaleAlpha, Indexed] {
+            let data = sample_png(color, png::BitDepth::Eight);
+            let buffered = Media::decode(Cursor::new(data.clone())).unwrap();
+            for target in [(1, 1), (1, 31), (7, 3), (11, 7), (21, 19), (86, 2)] {
+                let mut input = Input(Box::new(Cursor::new(data.clone())));
+                let rows = input.png_rows().unwrap().unwrap();
+                assert_eq!(
+                    resize(rows, target, Background::Terminal).unwrap(),
+                    resize(buffered.view(), target, Background::Terminal).unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn png_rewind_and_final_chunk() {
+        let data = sample_png(png::ColorType::Rgba, png::BitDepth::Sixteen);
+        let mut input = Input(Box::new(Cursor::new(data)));
+        assert!(input.png_rows().unwrap().is_none());
+        assert_eq!(input.buffered().unwrap().view().size, (11, 7));
+        let mut data = sample_png(png::ColorType::Rgb, png::BitDepth::Eight);
+        data.truncate(data.len() - 12);
+        let mut input = Input(Box::new(Cursor::new(data)));
+        let rows = input.png_rows().unwrap().unwrap();
+        assert!(crate::scale::resize(rows, (8, 8), crate::scale::Background::Terminal).is_err());
     }
 
     #[test]

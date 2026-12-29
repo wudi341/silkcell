@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 use base64::prelude::*;
 
+use crate::Result;
 use crate::color::Rgb;
 use crate::geometry::Grid;
 use crate::media::View;
@@ -32,7 +33,7 @@ fn transmission_size((w, h): (u32, u32), grid: Grid, cell: (f64, f64)) -> (u32, 
 }
 
 impl<'a> Image<'a> {
-    pub fn new(view: View<'a>, grid: Grid, window: Window, matte: Option<Rgb>) -> Self {
+    pub fn new(view: View<'a>, grid: Grid, window: Window, matte: Option<Rgb>) -> Result<Self> {
         let cell = window.cell().unwrap_or((8.0, 16.0));
         let size = transmission_size(view.size, grid, cell);
         let (bytes, format) = if size == view.size
@@ -40,15 +41,15 @@ impl<'a> Image<'a> {
         {
             (Cow::Borrowed(view.bytes), (view.channels * 8) as u8)
         } else {
-            let rgba = scale::resize(view, size, Background::new(matte, true));
+            let rgba = scale::resize(view, size, Background::new(matte, true))?;
             (Cow::Owned(rgba.into_flattened()), 32)
         };
-        Self {
+        Ok(Self {
             size,
             grid,
             format,
             bytes,
-        }
+        })
     }
 
     /// C=1 leaves the cursor at the origin. q=2 suppresses replies.

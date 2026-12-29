@@ -14,6 +14,7 @@ base64 = "0.23.1"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
 lexopt = "0.3.2"
+png = "0.18.1"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["termios"] }

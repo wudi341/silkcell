@@ -2,7 +2,8 @@
 //! Only two horizontal scanlines and one accumulator are kept, even for a large source.
 use std::sync::LazyLock;
 
-use crate::media::View;
+use crate::Result;
+use crate::media::Scanlines;
 
 pub type Pixel = [u8; 4];
 type Linear = [f32; 4];
@@ -155,11 +156,14 @@ fn horizontal<const C: usize>(src: &[u8], axis: &Axis, row: &mut [Linear]) {
     }
 }
 
-pub fn resize(view: View<'_>, (w, h): (u32, u32), background: Background) -> Vec<Pixel> {
-    let (sw, sh) = view.size;
+pub fn resize(
+    mut source: impl Scanlines,
+    (w, h): (u32, u32),
+    background: Background,
+) -> Result<Vec<Pixel>> {
+    let ((sw, sh), channels) = source.layout();
     let x = Axis::new(sw, w);
     let y = Axis::new(sh, h);
-    let stride = sw as usize * view.channels;
     let mut output = Vec::with_capacity(w as usize * h as usize);
     let mut cache = [usize::MAX; 2];
     let mut lines = [vec![[0.0; 4]; w as usize], vec![[0.0; 4]; w as usize]];
@@ -170,8 +174,8 @@ pub fn resize(view: View<'_>, (w, h): (u32, u32), background: Background) -> Vec
             let slot = sy % 2;
             let row = &mut lines[slot];
             if cache[slot] != sy {
-                let src = &view.bytes[sy * stride..(sy + 1) * stride];
-                match view.channels {
+                let src = source.row(sy)?;
+                match channels {
                     1 => horizontal::<1>(src, &x, row),
                     2 => horizontal::<2>(src, &x, row),
                     3 => horizontal::<3>(src, &x, row),
@@ -188,12 +192,14 @@ pub fn resize(view: View<'_>, (w, h): (u32, u32), background: Background) -> Vec
         }
         output.extend(accum.iter().map(|&p| finish(p, background)));
     }
-    output
+    source.finish()?;
+    Ok(output)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::View;
     use Background::*;
 
     #[test]
@@ -210,14 +216,23 @@ mod tests {
             channels: 1,
             bytes: &[0, 255],
         };
-        assert_eq!(resize(view, (1, 1), Terminal), [[188, 188, 188, 255]]);
-        assert_eq!(resize(view, (3, 1), Terminal)[1], [188, 188, 188, 255]);
+        assert_eq!(
+            resize(view, (1, 1), Terminal).unwrap(),
+            [[188, 188, 188, 255]]
+        );
+        assert_eq!(
+            resize(view, (3, 1), Terminal).unwrap()[1],
+            [188, 188, 188, 255]
+        );
         let view = View {
             size: (3, 1),
             channels: 1,
             bytes: &[0, 255, 0],
         };
-        assert_eq!(resize(view, (2, 1), Terminal), [[156, 156, 156, 255]; 2]);
+        assert_eq!(
+            resize(view, (2, 1), Terminal).unwrap(),
+            [[156, 156, 156, 255]; 2]
+        );
     }
 
     #[test]
@@ -227,18 +242,24 @@ mod tests {
             channels: 4,
             bytes: &[255, 0, 0, 0, 0, 0, 255, 255],
         };
-        assert_eq!(resize(view, (1, 1), Transparent), [[0, 0, 255, 128]]);
         assert_eq!(
-            resize(view, (1, 1), Solid([0, 255, 0])),
+            resize(view, (1, 1), Transparent).unwrap(),
+            [[0, 0, 255, 128]]
+        );
+        assert_eq!(
+            resize(view, (1, 1), Solid([0, 255, 0])).unwrap(),
             [[0, 188, 188, 255]]
         );
-        assert_eq!(resize(view, (2, 4), Terminal)[0], [0; 4]);
+        assert_eq!(resize(view, (2, 4), Terminal).unwrap()[0], [0; 4]);
         let gray = View {
             size: (1, 1),
             channels: 2,
             bytes: &[255, 128],
         };
-        assert_eq!(resize(gray, (1, 1), Terminal)[0], [188, 188, 188, 255]);
+        assert_eq!(
+            resize(gray, (1, 1), Terminal).unwrap()[0],
+            [188, 188, 188, 255]
+        );
     }
 
     #[test]

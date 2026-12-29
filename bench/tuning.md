@@ -19,3 +19,16 @@ For channel differences `r,g,b` in encoded sRGB, the chosen cost is `8r² + 10g�
 - A differential test found that rounding a real-valued target before comparing cube midpoints picked a suboptimal entry for RGB (165,49,124). Direct rational comparisons fix this.
 - Run `cargo test --release --locked full_rgb_cube -- --ignored` to check every RGB triplet against a brute-force search of all 240 fixed entries. Equal-cost ties are valid.
 - The adjustment is a quality decision. A 31-trial interleaved check of Chelsea at both 96 and 240 columns showed mixed wall-time changes. No speedup is claimed.
+
+## PNG scanlines
+
+The old path allocated a complete decoded image before scaling it. The new path reads ordinary non-interlaced PNGs in source order and reuses two filtered rows. It still holds the scaled output, compressed stdin when used, and the decoder's own buffers. Interlaced, animated, 16-bit and EXIF-bearing PNGs take the buffered path, as do Kitty transfers.
+
+| Image | Buffered median ms | Streaming median ms | Buffered peak KiB | Streaming peak KiB |
+|---|---:|---:|---:|---:|
+| Chelsea | 7.996 | 9.260 | 2,928 | 2,312 |
+| Coffee | 7.994 | 7.284 | 3,116 | 2,220 |
+| 1920×1280 chart | 19.537 | 14.948 | 9,516 | 2,300 |
+| 4096×4096 RGBA stripes | 87.763 | 58.171 | 67,968 | 2,440 |
+
+These are interleaved runs against `9a9f0c4` on the [benchmark host](README.md). Use `python3 bench/compare_png.py OLD NEW` with two release executables. The test checks identical output in five mode/width combinations per input, then reports median wall time from 15 launches per version and median peak RSS from five separate launches each at 96 columns. The large synthetic case shows the memory effect clearly. Small images do not always run faster.
