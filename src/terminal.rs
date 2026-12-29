@@ -7,7 +7,7 @@ use crate::options::{Mode, Options};
 use std::env;
 use std::io::{self, IsTerminal};
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Window {
     cols: u32,
     rows: u32,

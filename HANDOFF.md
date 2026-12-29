@@ -29,3 +29,10 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Automatic graphics selection requires a recognized interactive terminal. Redirection, explicit color options, NO_COLOR and multiplexer markers force character output unless the user explicitly selects a mode.
 - Twenty unit tests passed on stable and 1.88. The four PTY cases independently decoded the wire and checked fallback. Captured live 80×30 Xvfb windows at the bottom of a scrolling screen on Debian. Kitty 0.41.1 showed Chelsea as graphics and XTerm 398 as indexed half blocks, with the following text visible below both. The 256-color capture shows banding worth measuring.
 - Next handle timed animation, resizes and scoped cleanup, then test signal and failure paths.
+
+## 05 · Animated presentation
+
+- Added a single GIF pass on interactive stdout with explicit still and animation overrides. Each next frame is prepared during the preceding delay. Deadlines are monotonic, tiny delays clamp to 20 ms and a changed window triggers refitting before presentation.
+- Added signal flags, cursor restoration on success and early return, scoped cleanup for the animation image identifier and graceful handling of a broken pipe. Normal completion leaves the last frame visible.
+- Rust 1.88 and stable passed 22 tests. Cross-target checks passed for x86_64 Windows GNU and Apple Silicon macOS. All eight PTY groups passed in debug and after rebuilding release. The suite checks frame timing and pixels, resize, truncated second frame, and SIGINT, SIGTERM and SIGHUP during a 650-second delay. A premature run against the previous release binary failed, so the release check now explicitly follows a completed build.
+- Next measure the independent baselines, including output semantics, before any performance and color refinements.

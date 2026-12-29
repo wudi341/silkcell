@@ -16,6 +16,8 @@ Usage: silkcell [OPTIONS] <IMAGE | ->
   -H, --height ROWS     maximum rows (default: window minus one line)
       --cell-ratio W/H  character width divided by height (default: measured or 1/2)
       --background RGB  composite transparency over a six-digit hex color
+      --still           first frame only (default when redirected or TERM=dumb)
+      --animate         show one GIF pass with cursor control (default on a TTY)
   -h, --help            show this help
   -V, --version         show version
 
@@ -39,6 +41,7 @@ pub struct Options {
     pub height: Option<u32>,
     pub ratio: Option<f64>,
     pub matte: Option<Rgb>,
+    pub animate: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -81,6 +84,13 @@ pub fn parse(mut parser: lexopt::Parser) -> Result<Command> {
     let mut opts = Options::default();
     while let Some(arg) = parser.next()? {
         match arg {
+            Long(flag @ ("still" | "animate")) => {
+                let animate = flag == "animate";
+                if opts.animate.is_some_and(|old| old != animate) {
+                    return Err("--still conflicts with --animate".into());
+                }
+                opts.animate = Some(animate);
+            }
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
             Short('w') | Long("width") => opts.width = Some(dimension(&parser.value()?.string()?)?),

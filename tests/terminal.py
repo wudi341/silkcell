@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import select
+import signal
 import struct
 import subprocess
 import sys
@@ -29,6 +30,16 @@ def sample_png():
             + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(b"\0\xff\0\0\0\xff\0\0\0\0\xff\xff\xff\xff"))
             + chunk(b"IEND", b""))
+
+
+def gif(delays):
+    """One-pixel frames. Clear, color index and EOI each fit in three bits."""
+    data = bytearray(b"GIF89a\x01\0\x01\0\x81\0\0" + bytes.fromhex("ff0000 00ff00 0000ff ffffff"))
+    for i, delay in enumerate(delays):
+        data += b"\x21\xf9\x04\0" + struct.pack("<H", delay) + b"\0\0"
+        data += b"\x2c" + struct.pack("<HHHHB", 0, 0, 1, 1, 0)
+        data += b"\x02\x02" + struct.pack("<H", 4 | ((i % 4) << 3) | (5 << 6)) + b"\0"
+    return bytes(data + b"\x3b")
 
 
 def environment(**values):
@@ -136,6 +147,77 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(b"8;5;", self.render("-c", "256", TERM="xterm-kitty"))
         self.assertIn(b"\x1b_G", self.render("-m", "kitty"))
         self.assertNotIn(b"\x1b_G", self.render("-m", "half", TERM="xterm-kitty"))
+
+    def test_gif_timing_and_resize(self):
+        self.image.write_bytes(gif([12, 24, 0]))
+        arrivals = []
+
+        def on_read(_, master, data):
+            if data.count(b"a=T") > len(arrivals):
+                arrivals.append(time.monotonic())
+                if len(arrivals) == 1:
+                    resize(master, 8, 10)
+
+        out = self.render("-m", "kitty", on_read=on_read)
+        self.assertEqual(len(arrivals), 3)
+        self.assertGreater(arrivals[1] - arrivals[0], 0.07)
+        self.assertGreater(arrivals[2] - arrivals[1], 0.17)
+        self.assertLess(arrivals[2] - arrivals[0], 2.0)
+        packets = re.findall(rb"\x1b_G(.*?)\x1b\\", out)
+        self.assertEqual(len(packets), 3)
+        self.assertIn(b"c=20,r=10", packets[0])
+        self.assertIn(b"c=8,r=4", packets[1])
+        ids = set()
+        for packet, expected in zip(packets, ["ff0000ff", "00ff00ff", "0000ffff"]):
+            header, data = packet.split(b";")
+            ids.add(int(re.search(rb",i=(\d+),", header)[1]))
+            self.assertEqual(base64.b64decode(data, validate=True), bytes.fromhex(expected))
+        self.assertEqual(len(ids), 1)
+        self.assertNotIn(0, ids)
+        self.assertTrue(out.endswith(b"\x1b[?25h"))
+
+    def test_gif_redirect_still_and_forced(self):
+        self.image.write_bytes(gif([3, 4, 2]))
+        def pipe(*flags):
+            return subprocess.check_output([BIN, "-w2", "-c256", *flags, self.image],
+                                           env=environment())
+        self.assertEqual(pipe(), pipe("--still"))
+        self.assertNotIn(b"?25", self.render("--still"))
+        self.assertNotIn(b"?25", self.render(TERM="dumb"))
+        self.assertEqual(pipe("--animate").count(b"\x1b[0m"), 3)
+        self.assertEqual(self.render().count(b"\x1b[0m"), 30)
+
+    def test_interrupts_cleanup(self):
+        self.image.write_bytes(gif([65000, 1]))
+        for mode, sig in (("half", signal.SIGINT), ("kitty", signal.SIGTERM),
+                          ("quad", signal.SIGHUP)):
+            sent = []
+
+            def cancel(process, _, data):
+                if not sent and b"?25l" in data:
+                    sent.append(time.monotonic())
+                    process.send_signal(sig)
+
+            out, code, err = run_pty(["-m", mode, self.image], on_read=cancel, timeout=3)
+            self.assertEqual((code, err), (128 + sig, b""))
+            self.assertLess(time.monotonic() - sent[0], 1.0)
+            self.assertTrue(out.endswith(b"\x1b[?25h"))
+            self.assertEqual(out.count(b"?25h"), 1)
+            self.assertNotIn(b"\x1b[2J", out)
+            if mode == "kitty":
+                image_id = re.search(rb",i=(\d+),p=1", out)[1]
+                self.assertIn(b"a=d,d=I,i=" + image_id + b",q=2", out)
+                self.assertNotIn(b"a=d,d=A", out)
+            else:
+                self.assertIn(b"\x1b[0m", out)
+
+    def test_bad_second_frame(self):
+        self.image.write_bytes(gif([5, 9])[:-5])
+        out, code, err = run_pty([self.image])
+        self.assertNotEqual(code, 0)
+        self.assertIn(b"silkcell:", err)
+        self.assertNotIn(b"panic", err)
+        self.assertTrue(out.endswith(b"\x1b[?25h"))
 
     def test_redirect_and_stdin(self):
         output = subprocess.check_output(

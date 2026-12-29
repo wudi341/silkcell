@@ -17,8 +17,10 @@ lexopt = "0.3.2"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["termios"] }
+signal-hook = "0.4"
 
 [target.'cfg(windows)'.dependencies]
+ctrlc = "3.5"
 terminal_size = "0.4"
 
 [profile.release]
