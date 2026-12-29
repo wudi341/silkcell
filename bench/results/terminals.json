@@ -1,0 +1,101 @@
+[
+  {
+    "term": "xterm-kitty",
+    "protocol": "kitty",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 116710,
+    "non_dominant_percent": 80.9,
+    "host": "kitty",
+    "tool": "silkcell"
+  },
+  {
+    "term": "xterm-kitty",
+    "protocol": "kitty",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 114994,
+    "non_dominant_percent": 80.7,
+    "host": "kitty",
+    "tool": "chafa"
+  },
+  {
+    "term": "xterm-kitty",
+    "protocol": "kitty",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 116709,
+    "non_dominant_percent": 80.9,
+    "host": "kitty",
+    "tool": "viu"
+  },
+  {
+    "term": "xterm",
+    "protocol": "rgb",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 9047,
+    "non_dominant_percent": 75.3,
+    "host": "xterm",
+    "tool": "silkcell"
+  },
+  {
+    "term": "xterm",
+    "protocol": "rgb",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 12622,
+    "non_dominant_percent": 77.8,
+    "host": "xterm",
+    "tool": "chafa"
+  },
+  {
+    "term": "xterm",
+    "protocol": "indexed",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 593,
+    "non_dominant_percent": 74.0,
+    "host": "xterm",
+    "tool": "viu"
+  },
+  {
+    "term": "tmux-256color",
+    "protocol": "rgb",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 5823,
+    "non_dominant_percent": 80.9,
+    "host": "tmux",
+    "tool": "silkcell"
+  },
+  {
+    "term": "tmux-256color",
+    "protocol": "kitty",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 115005,
+    "non_dominant_percent": 80.8,
+    "host": "tmux",
+    "tool": "chafa"
+  },
+  {
+    "term": "tmux-256color",
+    "protocol": "sixel",
+    "exit": 0,
+    "width": 100,
+    "height": 38,
+    "colors": 222,
+    "non_dominant_percent": 18.2,
+    "host": "tmux",
+    "tool": "viu"
+  }
+]

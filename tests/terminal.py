@@ -124,6 +124,10 @@ class TerminalTests(unittest.TestCase):
 
     def test_depth(self):
         self.assertIn(b"38;2;", self.render(COLORTERM="truecolor"))
+        self.assertIn(b"38;2;", self.render(TERM="xterm", XTERM_VERSION="XTerm(398)"))
+        self.assertIn(b"38;5;", self.render(TERM="xterm", XTERM_VERSION="XTerm(320)"))
+        self.assertIn(b"38;5;", self.render(TERM="tmux-256color", XTERM_VERSION="XTerm(398)"))
+        self.assertIn(b"38;2;", self.render(WT_SESSION="1"))
         for env in ({"NO_COLOR": "1"}, {"TERM": "dumb"}):
             out = self.render(**env)
             self.assert_shape(out, 20, 10)

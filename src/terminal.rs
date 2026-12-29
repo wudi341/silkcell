@@ -132,6 +132,17 @@ fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
     }
 }
 
+/// XTerm added direct-color support in patch 331. A plain TERM=xterm is
+/// too ambiguous on its own. Only trust a matching XTerm version hint.
+fn recent_xterm(term: &str, version: &str) -> bool {
+    term.starts_with("xterm")
+        && version
+            .strip_prefix("xterm(")
+            .and_then(|v| v.strip_suffix(')'))
+            .and_then(|s| s.parse::<u32>().ok())
+            .is_some_and(|patch| patch >= 331)
+}
+
 fn line_ending(tty: bool) -> &'static [u8] {
     #[cfg(unix)]
     if tty {
@@ -156,19 +167,32 @@ impl Terminal {
         let tty = io::stdout().is_terminal();
         let env_lower = |key| env::var(key).unwrap_or_default().to_ascii_lowercase();
         let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
-        let depth = opts.depth.unwrap_or_else(|| {
-            auto_depth(tty, &env_lower("TERM"), &env_lower("COLORTERM"), no_color)
-        });
         let term = env_lower("TERM");
+        let program = env_lower("TERM_PROGRAM");
+        let xterm = recent_xterm(&term, &env_lower("XTERM_VERSION"));
         let multiplexed = env::var_os("TMUX").is_some()
             || env::var_os("STY").is_some()
             || term.starts_with("screen")
             || term.starts_with("tmux");
+        let direct = !multiplexed
+            && (xterm
+                || matches!(program.as_str(), "wezterm" | "iterm.app" | "ghostty")
+                || env::var_os("WT_SESSION").is_some());
+        let depth = opts.depth.unwrap_or_else(|| {
+            let color = env_lower("COLORTERM");
+            auto_depth(
+                tty,
+                &term,
+                if direct { "truecolor" } else { &color },
+                no_color,
+            )
+        });
         let native = matches!(term.as_str(), "xterm-kitty" | "xterm-ghostty")
-            || env_lower("TERM_PROGRAM") == "ghostty"
-            || env_lower("KITTY_WINDOW_ID")
-                .parse::<u32>()
-                .is_ok_and(|n| n > 0);
+            || (!xterm
+                && (program == "ghostty"
+                    || env_lower("KITTY_WINDOW_ID")
+                        .parse::<u32>()
+                        .is_ok_and(|n| n > 0)));
         let mode = opts.mode.unwrap_or_else(|| {
             if tty && opts.depth.is_none() && depth != Depth::Mono && native && !multiplexed {
                 Mode::Kitty

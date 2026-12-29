@@ -80,3 +80,10 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added failing regression tests before changing the terminal path. Added Unix write readiness checks for animation, short chunks and signal-aware exit status, plus line-ending selection from actual terminal attributes. No file status flags or terminal modes are modified.
 - Debug and release passed ten PTY groups, including both stalled consumers. The release oracle and all 3,072 bounded input cases passed with unchanged rejection counts. Stable Clippy, Rust 1.88 and Windows/macOS target checks passed.
 - Remaining work includes real emulator comparisons and demos, license notices, CI, release packaging and final gated publication.
+
+## 13 · Real terminal sessions and demos
+
+- Ran the three renderers through automatic selection in fresh Kitty, XTerm and tmux-inside-Kitty sessions. The first XTerm run revealed a missed truecolor hint. Added version-aware selection, regression checks for old XTerm and multiplexer fallback, then reran the nine-session matrix.
+- All three silkcell sessions showed the photograph with following text below it. [Platform notes](docs/platforms.md) distinguish protocols from actual display and separate cross-checks from native tests.
+- Added a private-display capture harness and inspected [native versus quad](docs/images/native.png) and [symbol modes](docs/images/symbols.png). Included only stripped demo captures and aggregate session records, with photo credit links.
+- Next verify sustained GIF memory and timing, complete dependency and release-material auditing, add CI and rerun final measurements on the release candidate.
