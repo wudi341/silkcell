@@ -68,3 +68,9 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added optional serpentine error diffusion for 256-color text. It resets at each frame and does not carry error through transparent samples.
 - [The experiment](bench/tuning.md) improved half-block pooled PSNR from 24.63 to 30.48 dB on the photos, while raw PSNR decreased and output nearly doubled. Left diffusion off by default. The command line rejects conflicting depth and Kitty options.
 - The flat-tone, transparency, option and PTY assertions passed. Next use independent fixtures and terminal captures to check results beyond the internal test suite.
+
+## 11 · Independent black-box review
+
+- Added a Python oracle using dense overlap matrices, independent encoders and literal wire decoding. All six groups passed. The separate Linux robustness run tried 3,072 altered streams plus resource-limit and pipe-closure cases. No abnormal exits or timeouts.
+- Found two issues with additional manual checks. SIGINT could remain blocked when a forced animation filled a pipe with no active reader. Raw PTYs received LF without the CR needed to align the next row. See [review record](docs/review.md).
+- Publication remains gated. Next reproduce both in permanent PTY tests, fix the output path, rerun the complete suite and check the behavior on real emulators.
