@@ -1,0 +1,192 @@
+//! Inspect stdout only. Reading terminal responses would consume piped input
+//! and could capture unrelated keystrokes.
+use crate::Result;
+use crate::color::Depth;
+use crate::geometry::{Grid, MAX_SIDE};
+use crate::options::Options;
+use std::env;
+use std::io::{self, IsTerminal};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Window {
+    cols: u32,
+    rows: u32,
+    px: u32,
+    py: u32,
+}
+
+#[cfg(unix)]
+fn measured() -> Option<Window> {
+    let size = rustix::termios::tcgetwinsize(io::stdout()).ok()?;
+    Some(Window {
+        cols: size.ws_col.into(),
+        rows: size.ws_row.into(),
+        px: size.ws_xpixel.into(),
+        py: size.ws_ypixel.into(),
+    })
+}
+
+#[cfg(windows)]
+fn measured() -> Option<Window> {
+    let (w, h) = terminal_size::terminal_size_of(io::stdout())?;
+    Some(Window {
+        cols: w.0.into(),
+        rows: h.0.into(),
+        ..Default::default()
+    })
+}
+
+#[cfg(not(any(unix, windows)))]
+fn measured() -> Option<Window> {
+    None
+}
+
+fn env_size(key: &str) -> u32 {
+    env::var(key)
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|n| *n <= MAX_SIDE)
+        .unwrap_or(0)
+}
+
+impl Window {
+    pub fn read(tty: bool) -> Self {
+        let mut w = if tty {
+            measured().unwrap_or_default()
+        } else {
+            Self::default()
+        };
+        if w.cols == 0 {
+            w.cols = env_size("COLUMNS");
+        }
+        if w.rows == 0 {
+            w.rows = env_size("LINES");
+        }
+        w
+    }
+
+    pub fn cell(&self) -> Option<(f64, f64)> {
+        if self.cols == 0 || self.rows == 0 || self.px < self.cols || self.py < self.rows {
+            return None;
+        }
+        let w = self.px as f64 / self.cols as f64;
+        let h = self.py as f64 / self.rows as f64;
+        (0.05..=10.0).contains(&(w / h)).then_some((w, h))
+    }
+
+    pub fn layout(self, opts: &Options, tty: bool, size: (u32, u32)) -> Result<Grid> {
+        let mut cols = opts.width.unwrap_or_else(|| {
+            if self.cols != 0 {
+                self.cols
+            } else if opts.height.is_some() {
+                MAX_SIDE
+            } else {
+                80
+            }
+        });
+        let mut rows = opts.height.unwrap_or_else(|| {
+            if self.rows != 0 {
+                self.rows.saturating_sub(1).max(1)
+            } else {
+                MAX_SIDE
+            }
+        });
+        if tty {
+            if self.cols > 0 {
+                cols = cols.min(self.cols);
+            }
+            if self.rows > 0 {
+                rows = rows.min(self.rows.saturating_sub(1).max(1));
+            }
+        }
+        let aspect = opts
+            .ratio
+            .or_else(|| self.cell().map(|(x, y)| x / y))
+            .unwrap_or(0.5);
+        Grid {
+            cols: cols.min(MAX_SIDE),
+            rows: rows.min(MAX_SIDE),
+        }
+        .fit(size, aspect)
+    }
+}
+
+pub struct Terminal {
+    pub tty: bool,
+    pub depth: Depth,
+}
+
+fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
+    if term == "dumb" || no_color {
+        Depth::Mono
+    } else if !tty
+        || matches!(color, "truecolor" | "24bit")
+        || term.ends_with("-direct")
+        || term == "xterm-kitty"
+    {
+        Depth::Truecolor
+    } else {
+        Depth::Indexed
+    }
+}
+
+impl Terminal {
+    pub fn detect(opts: &Options) -> Self {
+        let tty = io::stdout().is_terminal();
+        let env_lower = |key| env::var(key).unwrap_or_default().to_ascii_lowercase();
+        let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+        let depth = opts.depth.unwrap_or_else(|| {
+            auto_depth(tty, &env_lower("TERM"), &env_lower("COLORTERM"), no_color)
+        });
+        Self { tty, depth }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tty_caps_and_cell_metrics() {
+        let w = Window {
+            cols: 40,
+            rows: 16,
+            px: 400,
+            py: 240,
+        };
+        let mut opts = Options {
+            width: Some(100),
+            ..Default::default()
+        };
+        assert_eq!(
+            w.layout(&opts, true, (100, 100)).unwrap(),
+            Grid { cols: 23, rows: 15 }
+        );
+        opts.ratio = Some(0.25);
+        assert_eq!(
+            w.layout(&opts, true, (100, 100)).unwrap(),
+            Grid { cols: 40, rows: 10 }
+        );
+        let tiny = Window {
+            cols: 1,
+            rows: 1,
+            px: 0,
+            py: 0,
+        };
+        assert_eq!(
+            tiny.layout(&opts, true, (1, 1)).unwrap(),
+            Grid { cols: 1, rows: 1 }
+        );
+    }
+
+    #[test]
+    fn capabilities() {
+        assert_eq!(
+            auto_depth(true, "xterm-256color", "", false),
+            Depth::Indexed
+        );
+        assert_eq!(auto_depth(true, "dumb", "truecolor", false), Depth::Mono);
+        assert_eq!(auto_depth(true, "xterm", "24bit", false), Depth::Truecolor);
+        assert_eq!(auto_depth(false, "", "", true), Depth::Mono);
+    }
+}

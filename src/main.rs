@@ -1,36 +1,44 @@
 #![forbid(unsafe_code)]
 
+mod color;
 mod geometry;
 mod media;
+mod options;
 mod scale;
+mod symbols;
+mod terminal;
 
+use options::{Command, Options};
 use std::io::{self, Write};
+use terminal::{Terminal, Window};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn run() -> Result<()> {
-    let path = std::env::args_os().nth(1).ok_or("usage: silkcell IMAGE")?;
-    let media = media::Media::open(&path)?;
+fn render(opts: Options) -> Result<()> {
+    let media = media::Media::open(&opts.path)?;
     let view = media.view();
-    let grid = geometry::Grid {
-        cols: 80,
-        rows: geometry::MAX_SIDE,
-    }
-    .fit(view.size, 0.5)?;
+    let terminal = Terminal::detect(&opts);
+    let grid = Window::read(terminal.tty).layout(&opts, terminal.tty, view.size)?;
+    let mode = opts.mode.unwrap_or_default();
+    let (sx, sy) = mode.samples();
     let pixels = scale::resize(
         view,
-        (grid.cols, grid.rows * 2),
-        scale::Background::new(None, false),
+        (grid.cols * sx, grid.rows * sy),
+        scale::Background::new(opts.matte, false),
     );
     let mut out = io::BufWriter::new(io::stdout().lock());
-    for pair in pixels.chunks_exact(grid.cols as usize * 2) {
-        let (top, bottom) = pair.split_at(grid.cols as usize);
-        for ([r, g, b, _], [x, y, z, _]) in top.iter().zip(bottom) {
-            write!(out, "\x1b[38;2;{r};{g};{b};48;2;{x};{y};{z}m▀")?;
-        }
-        writeln!(out, "\x1b[0m")?;
-    }
+    symbols::write(&mut out, &pixels, grid, mode, terminal.depth)?;
+    writeln!(out)?;
     out.flush()?;
+    Ok(())
+}
+
+fn run() -> Result<()> {
+    match options::parse(lexopt::Parser::from_env())? {
+        Command::Help => writeln!(io::stdout(), "{}", options::HELP)?,
+        Command::Version => writeln!(io::stdout(), "silkcell {}", env!("CARGO_PKG_VERSION"))?,
+        Command::Render(opts) => return render(opts),
+    }
     Ok(())
 }
 
@@ -42,7 +50,7 @@ fn main() {
         {
             return;
         }
-        eprintln!("silkcell: {}", err.to_string().escape_debug());
+        let _ = writeln!(io::stderr(), "silkcell: {}", err.to_string().escape_debug());
         std::process::exit(1);
     }
 }
