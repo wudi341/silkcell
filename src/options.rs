@@ -10,7 +10,7 @@ pub const HELP: &str = "silkcell — render one image in your terminal
 
 Usage: silkcell [OPTIONS] <IMAGE | ->
 
-  -m, --mode MODE       auto, half, quad, braille
+  -m, --mode MODE       auto, half, quad, braille, kitty
   -c, --color DEPTH     auto, truecolor, 256, none
   -w, --width COLS      maximum columns (default: window width or 80)
   -H, --height ROWS     maximum rows (default: window minus one line)
@@ -24,10 +24,16 @@ Examples:
   silkcell --mode quad -w 72 landscape.jpg
   silkcell --color 256 --background 182432 logo.png";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Symbols(Symbols),
+    Kitty,
+}
+
 #[derive(Debug, Default)]
 pub struct Options {
     pub path: OsString,
-    pub mode: Option<Symbols>,
+    pub mode: Option<Mode>,
     pub depth: Option<Depth>,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -86,10 +92,11 @@ pub fn parse(mut parser: lexopt::Parser) -> Result<Command> {
             Short('m') | Long("mode") => {
                 opts.mode = match parser.value()?.string()?.as_str() {
                     "auto" => None,
-                    "half" => Some(Symbols::Half),
-                    "quad" => Some(Symbols::Quad),
-                    "braille" => Some(Symbols::Braille),
-                    _ => return Err("mode must be auto, half, quad or braille".into()),
+                    "kitty" => Some(Mode::Kitty),
+                    "half" => Some(Mode::Symbols(Symbols::Half)),
+                    "quad" => Some(Mode::Symbols(Symbols::Quad)),
+                    "braille" => Some(Mode::Symbols(Symbols::Braille)),
+                    _ => return Err("mode must be auto, half, quad, braille or kitty".into()),
                 }
             }
             Short('c') | Long("color") => {
@@ -108,6 +115,11 @@ pub fn parse(mut parser: lexopt::Parser) -> Result<Command> {
     }
     if opts.path.is_empty() {
         return Err("expected an image path or - for stdin. Try --help".into());
+    }
+    if opts.mode == Some(Mode::Kitty) && opts.depth.is_some() {
+        return Err(
+            "--color selects character output and cannot be combined with --mode kitty".into(),
+        );
     }
     Ok(Command::Render(opts))
 }

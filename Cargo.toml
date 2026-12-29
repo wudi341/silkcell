@@ -10,6 +10,7 @@ keywords = ["terminal", "unicode", "image", "kitty", "braille"]
 exclude = ["/.github", "/dist", "/bench/results"]
 
 [dependencies]
+base64 = "0.23.1"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
 lexopt = "0.3.2"

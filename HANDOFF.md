@@ -22,3 +22,10 @@ Each section records a Git milestone. The commit containing an entry identifies 
 - Added the CLI, plain Unicode output, matte color and window fitting based on stdout with optional cell-ratio correction. Input data and a redirected stdout are independent of terminal probing.
 - All 18 unit tests passed on Rust 1.88 and stable, including 4,096 palette searches against all 240 fixed entries and every binary Braille partition. Clippy and formatting passed. Three Unix PTY cases passed in debug and release for real ioctl dimensions, tiny windows, color hints and redirection.
 - Next implement the Kitty wire format and test the actual bytes independently. Animation will reuse the same terminal layout and backend selection.
+
+## 04 · Kitty graphics and fallback
+
+- Implemented direct RGB/RGBA transfer with 4,096-byte Base64 chunks, quiet replies, cell placement and explicit cursor positioning. Native pixels are borrowed when suitable. Large images shrink to the window and a 4 Mi-pixel transport cap. No filesystem handoff.
+- Automatic graphics selection requires a recognized interactive terminal. Redirection, explicit color options, NO_COLOR and multiplexer markers force character output unless the user explicitly selects a mode.
+- Twenty unit tests passed on stable and 1.88. The four PTY cases independently decoded the wire and checked fallback. Captured live 80×30 Xvfb windows at the bottom of a scrolling screen on Debian. Kitty 0.41.1 showed Chelsea as graphics and XTerm 398 as indexed half blocks, with the following text visible below both. The 256-color capture shows banding worth measuring.
+- Next handle timed animation, resizes and scoped cleanup, then test signal and failure paths.

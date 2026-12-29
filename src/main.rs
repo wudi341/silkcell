@@ -2,13 +2,14 @@
 
 mod color;
 mod geometry;
+mod kitty;
 mod media;
 mod options;
 mod scale;
 mod symbols;
 mod terminal;
 
-use options::{Command, Options};
+use options::{Command, Mode, Options};
 use std::io::{self, Write};
 use terminal::{Terminal, Window};
 
@@ -18,17 +19,27 @@ fn render(opts: Options) -> Result<()> {
     let media = media::Media::open(&opts.path)?;
     let view = media.view();
     let terminal = Terminal::detect(&opts);
-    let grid = Window::read(terminal.tty).layout(&opts, terminal.tty, view.size)?;
-    let mode = opts.mode.unwrap_or_default();
-    let (sx, sy) = mode.samples();
-    let pixels = scale::resize(
-        view,
-        (grid.cols * sx, grid.rows * sy),
-        scale::Background::new(opts.matte, false),
-    );
+    let window = Window::read(terminal.tty);
+    let grid = window.layout(&opts, terminal.tty, view.size)?;
     let mut out = io::BufWriter::new(io::stdout().lock());
-    symbols::write(&mut out, &pixels, grid, mode, terminal.depth)?;
-    writeln!(out)?;
+    match terminal.mode {
+        Mode::Symbols(mode) => {
+            let (sx, sy) = mode.samples();
+            let pixels = scale::resize(
+                view,
+                (grid.cols * sx, grid.rows * sy),
+                scale::Background::new(opts.matte, false),
+            );
+            symbols::write(&mut out, &pixels, grid, mode, terminal.depth)?;
+            writeln!(out)?;
+        }
+        Mode::Kitty => {
+            let image = kitty::Image::new(view, grid, window, opts.matte);
+            kitty::reserve(&mut out, grid.rows)?;
+            image.transmit(&mut out, None)?;
+            kitty::below(&mut out, grid.rows)?;
+        }
+    }
     out.flush()?;
     Ok(())
 }

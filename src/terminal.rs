@@ -3,7 +3,7 @@
 use crate::Result;
 use crate::color::Depth;
 use crate::geometry::{Grid, MAX_SIDE};
-use crate::options::Options;
+use crate::options::{Mode, Options};
 use std::env;
 use std::io::{self, IsTerminal};
 
@@ -114,6 +114,7 @@ impl Window {
 pub struct Terminal {
     pub tty: bool,
     pub depth: Depth,
+    pub mode: Mode,
 }
 
 fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
@@ -122,7 +123,7 @@ fn auto_depth(tty: bool, term: &str, color: &str, no_color: bool) -> Depth {
     } else if !tty
         || matches!(color, "truecolor" | "24bit")
         || term.ends_with("-direct")
-        || term == "xterm-kitty"
+        || matches!(term, "xterm-kitty" | "xterm-ghostty")
     {
         Depth::Truecolor
     } else {
@@ -138,7 +139,24 @@ impl Terminal {
         let depth = opts.depth.unwrap_or_else(|| {
             auto_depth(tty, &env_lower("TERM"), &env_lower("COLORTERM"), no_color)
         });
-        Self { tty, depth }
+        let term = env_lower("TERM");
+        let multiplexed = env::var_os("TMUX").is_some()
+            || env::var_os("STY").is_some()
+            || term.starts_with("screen")
+            || term.starts_with("tmux");
+        let native = matches!(term.as_str(), "xterm-kitty" | "xterm-ghostty")
+            || env_lower("TERM_PROGRAM") == "ghostty"
+            || env_lower("KITTY_WINDOW_ID")
+                .parse::<u32>()
+                .is_ok_and(|n| n > 0);
+        let mode = opts.mode.unwrap_or_else(|| {
+            if tty && opts.depth.is_none() && depth != Depth::Mono && native && !multiplexed {
+                Mode::Kitty
+            } else {
+                Mode::Symbols(Default::default())
+            }
+        });
+        Self { tty, depth, mode }
     }
 }
 

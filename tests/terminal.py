@@ -1,5 +1,6 @@
 """Unix PTY integration tests. Run after cargo build using Python 3.10+."""
 
+import base64
 import errno
 import fcntl
 import os
@@ -114,6 +115,27 @@ class TerminalTests(unittest.TestCase):
             self.assert_shape(out, 20, 10)
             self.assertNotIn(b"\x1b", out)
             self.assertIn(b"8;2;", self.render("-c", "truecolor", **env))
+
+    def test_kitty_wire_and_fallbacks(self):
+        for env in ({"TERM": "xterm-kitty"}, {"KITTY_WINDOW_ID": "1"},
+                    {"TERM": "xterm-ghostty"}):
+            out = self.render(**env)
+            packet, = re.findall(rb"\x1b_G(.*?)\x1b\\", out)
+            header, data = packet.split(b";")
+            fields = dict(kv.split("=") for kv in header.decode().split(","))
+            self.assertEqual(fields, dict(a="T", t="d", f="24", s="2", v="2",
+                                          c="20", r="10", C="1", q="2", m="0"))
+            self.assertEqual(base64.b64decode(data, validate=True),
+                             bytes.fromhex("ff0000 00ff00 0000ff ffffff"))
+            self.assertNotIn(b"/", header)
+        for env in ({"TMUX": "1"}, {"STY": "1"}, {"NO_COLOR": "yes"},
+                    {"TERM": "screen-256color"}, {"TERM": "tmux-256color"}):
+            out = self.render(**{"TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1", **env})
+            self.assertNotIn(b"\x1b_G", out)
+            self.assert_shape(out, 20, 10)
+        self.assertIn(b"8;5;", self.render("-c", "256", TERM="xterm-kitty"))
+        self.assertIn(b"\x1b_G", self.render("-m", "kitty"))
+        self.assertNotIn(b"\x1b_G", self.render("-m", "half", TERM="xterm-kitty"))
 
     def test_redirect_and_stdin(self):
         output = subprocess.check_output(
